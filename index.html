@@ -420,6 +420,28 @@
           <input id="import-input" type="file" accept=".json,application/json" class="hidden" />
         </div>
       </div>
+      <div class="mt-4 pt-4 border-t border-stone-200">
+        <h2 class="text-sm font-semibold text-stone-900">Sync to iPhone widget</h2>
+        <p id="sync-status" class="text-xs text-stone-500 mt-0.5">
+          Saves your ticks to this site's GitHub repo so the Claude widget can show them.
+        </p>
+        <div class="mt-2 flex flex-col sm:flex-row gap-2">
+          <input
+            id="sync-token"
+            type="password"
+            autocomplete="off"
+            placeholder="Paste a GitHub token (Contents: read and write, this repo only)"
+            class="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-xs"
+          />
+          <button
+            id="sync-btn"
+            type="button"
+            class="rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800 transition"
+          >
+            Turn on sync
+          </button>
+        </div>
+      </div>
     </footer>
   </div>
 
@@ -554,6 +576,7 @@
       } catch (e) {
         // Ignore storage errors
       }
+      scheduleSync();
     }
 
     function loadBadHabits() {
@@ -575,6 +598,80 @@
       } catch (e) {
         // Ignore storage errors
       }
+      scheduleSync();
+    }
+
+    // ---- Sync to the iPhone widget (writes sync.json on the widget-data branch) ----
+    const SYNC_TOKEN_KEY = 'atomic_habits_gh_token';
+    const SYNC_URL = 'https://api.github.com/repos/w69gjcn72j-dotcom/habits/contents/sync.json';
+    const SYNC_BRANCH = 'widget-data';
+    let syncTimer = null;
+
+    function getSyncToken() {
+      try { return localStorage.getItem(SYNC_TOKEN_KEY) || ''; } catch (e) { return ''; }
+    }
+
+    function setSyncStatus(text, tone) {
+      const el = document.getElementById('sync-status');
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'text-xs mt-0.5 ' + (tone === 'ok' ? 'text-emerald-700 font-medium' : tone === 'bad' ? 'text-rose-600 font-medium' : 'text-stone-500');
+    }
+
+    function scheduleSync() {
+      if (!getSyncToken()) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(pushSync, 3000);
+    }
+
+    function toBase64(text) {
+      const bytes = new TextEncoder().encode(text);
+      let bin = '';
+      bytes.forEach(b => { bin += String.fromCharCode(b); });
+      return btoa(bin);
+    }
+
+    async function pushSync(retry = true) {
+      const token = getSyncToken();
+      if (!token) return;
+      const headers = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' };
+      // Only what the widget shows: names, goals, 7-day ticks and clean days.
+      const payload = {
+        day: todayKey(),
+        updatedAt: new Date().toISOString(),
+        goodHabits: habits.map(h => ({ id: h.id, name: h.name, identity: h.identity, goal: h.goal, week: h.week })),
+        badHabits: badHabits.map(b => ({ id: b.id, name: b.name, avoidedToday: b.avoidedToday, cleanDays: b.cleanDays }))
+      };
+      try {
+        setSyncStatus('Syncing…');
+        let sha;
+        const head = await fetch(SYNC_URL + '?ref=' + SYNC_BRANCH, { headers, cache: 'no-store' });
+        if (head.ok) sha = (await head.json()).sha;
+        else if (head.status === 401 || head.status === 403) throw new Error('auth');
+        const put = await fetch(SYNC_URL, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({ message: 'Sync habits for widget', content: toBase64(JSON.stringify(payload, null, 1)), branch: SYNC_BRANCH, sha })
+        });
+        if (put.status === 409 && retry) return pushSync(false);
+        if (put.status === 401 || put.status === 403) throw new Error('auth');
+        if (!put.ok) throw new Error('status ' + put.status);
+        setSyncStatus('Synced to widget at ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.', 'ok');
+      } catch (err) {
+        setSyncStatus(err.message === 'auth'
+          ? 'GitHub refused the token. Check it has Contents read and write on the habits repo.'
+          : 'Could not sync just now. It will try again at your next tick.', 'bad');
+      }
+    }
+
+    function refreshSyncUi() {
+      const on = Boolean(getSyncToken());
+      const btn = document.getElementById('sync-btn');
+      const input = document.getElementById('sync-token');
+      if (!btn || !input) return;
+      btn.textContent = on ? 'Turn off sync' : 'Turn on sync';
+      input.classList.toggle('hidden', on);
+      if (!on) setSyncStatus("Saves your ticks to this site's GitHub repo so the Claude widget can show them.");
     }
 
     const LASTDAY_KEY = 'atomic_habits_lastday';
@@ -1261,7 +1358,27 @@
       }
     });
 
+    document.getElementById('sync-btn').addEventListener('click', () => {
+      const input = document.getElementById('sync-token');
+      if (getSyncToken()) {
+        try { localStorage.removeItem(SYNC_TOKEN_KEY); } catch (e) {}
+        refreshSyncUi();
+        return;
+      }
+      const token = input.value.trim();
+      if (!token) {
+        setSyncStatus('Paste a GitHub token first.', 'bad');
+        return;
+      }
+      try { localStorage.setItem(SYNC_TOKEN_KEY, token); } catch (e) {}
+      input.value = '';
+      refreshSyncUi();
+      pushSync();
+    });
+
+    refreshSyncUi();
     render();
+    if (getSyncToken()) pushSync();
   </script>
 </body>
 </html>
