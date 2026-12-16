@@ -430,7 +430,7 @@
             id="sync-token"
             type="password"
             autocomplete="off"
-            placeholder="Paste a GitHub token (Contents: read and write, this repo only)"
+            placeholder="Paste a GitHub token (Contents: read and write, Habits repo only)"
             class="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-xs"
           />
           <button
@@ -603,7 +603,7 @@
 
     // ---- Sync to the iPhone widget (writes sync.json on the widget-data branch) ----
     const SYNC_TOKEN_KEY = 'atomic_habits_gh_token';
-    const SYNC_URL = 'https://api.github.com/repos/w69gjcn72j-dotcom/habits/contents/sync.json';
+    const SYNC_URL = 'https://api.github.com/repos/w69gjcn72j-dotcom/Habits/contents/sync.json';
     const SYNC_BRANCH = 'widget-data';
     let syncTimer = null;
 
