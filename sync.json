@@ -1,0 +1,50 @@
+{
+ "day": "2026-12-17",
+ "updatedAt": "2026-12-17T03:47:18.993Z",
+ "goodHabits": [
+  {
+   "id": "h_1795008895152",
+   "name": "Read Bible",
+   "identity": "I follow Jesus Christ",
+   "goal": 7,
+   "week": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ]
+  },
+  {
+   "id": "h1",
+   "name": "Read for enjoyment",
+   "identity": "I am a reader",
+   "goal": 5,
+   "week": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ]
+  }
+ ],
+ "badHabits": [
+  {
+   "id": "b1",
+   "name": "Late-night phone scrolling",
+   "avoidedToday": false,
+   "cleanDays": 4
+  },
+  {
+   "id": "b2",
+   "name": "Afternoon sugary snacks",
+   "avoidedToday": false,
+   "cleanDays": 2
+  }
+ ]
+}
