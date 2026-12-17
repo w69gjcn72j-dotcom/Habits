@@ -1,11 +1,32 @@
 {
  "day": "2026-12-17",
- "updatedAt": "2026-12-17T03:49:20.326Z",
+ "updatedAt": "2026-12-17T03:54:35.833Z",
  "goodHabits": [
+  {
+   "id": "h_1797479675833",
+   "name": "Drink 8 cups of water",
+   "identity": "I like drinking water",
+   "cue": "Every two hours",
+   "tiny": "Start for 2 minutes",
+   "reward": "",
+   "goal": 5,
+   "week": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ]
+  },
   {
    "id": "h_1795008895152",
    "name": "Read Bible",
    "identity": "I follow Jesus Christ",
+   "cue": "After my morning routine",
+   "tiny": "Start for 2 minutes",
+   "reward": "",
    "goal": 7,
    "week": [
     false,
@@ -21,6 +42,9 @@
    "id": "h1",
    "name": "Read for enjoyment",
    "identity": "I am a reader",
+   "cue": "After my morning routine",
+   "tiny": "Start for 2 minutes",
+   "reward": "",
    "goal": 5,
    "week": [
     false,
@@ -37,12 +61,20 @@
   {
    "id": "b1",
    "name": "Late-night phone scrolling",
+   "invisible": "",
+   "unattractive": "",
+   "difficult": "",
+   "unsatisfying": "",
    "avoidedToday": false,
    "cleanDays": 4
   },
   {
    "id": "b2",
    "name": "Afternoon sugary snacks",
+   "invisible": "",
+   "unattractive": "",
+   "difficult": "",
+   "unsatisfying": "",
    "avoidedToday": false,
    "cleanDays": 2
   }
