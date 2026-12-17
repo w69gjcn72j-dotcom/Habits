@@ -576,7 +576,7 @@
       } catch (e) {
         // Ignore storage errors
       }
-      scheduleSync();
+      noteChange();
     }
 
     function loadBadHabits() {
@@ -598,14 +598,77 @@
       } catch (e) {
         // Ignore storage errors
       }
-      scheduleSync();
+      noteChange();
     }
 
     // ---- Sync to the iPhone widget (writes sync.json on the widget-data branch) ----
     const SYNC_TOKEN_KEY = 'atomic_habits_gh_token';
     const SYNC_URL = 'https://api.github.com/repos/w69gjcn72j-dotcom/Habits/contents/sync.json';
     const SYNC_BRANCH = 'widget-data';
+    const CHANGED_KEY = 'atomic_habits_changed_at';
     let syncTimer = null;
+    let quietSave = false;   // saves that are not your own ticks (new day, loading synced data)
+    let pulled = false;      // no upload until the latest synced ticks have been loaded
+
+    function getChangedAt() {
+      try { return localStorage.getItem(CHANGED_KEY) || ''; } catch (e) { return ''; }
+    }
+
+    // Called after every save: stamps your own changes so the newest copy wins.
+    function noteChange() {
+      if (quietSave) return;
+      try { localStorage.setItem(CHANGED_KEY, new Date().toISOString()); } catch (e) {}
+      scheduleSync();
+    }
+
+    function fromBase64(text) {
+      const bin = atob(String(text).replace(/\s/g, ''));
+      return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    }
+
+    // Load the synced ticks from GitHub when they are newer than this browser's.
+    async function pullSync() {
+      const token = getSyncToken();
+      const headers = { Accept: 'application/vnd.github+json' };
+      if (token) headers.Authorization = 'Bearer ' + token;
+      try {
+        const res = await fetch(SYNC_URL + '?ref=' + SYNC_BRANCH, { headers, cache: 'no-store' });
+        if (res.ok) {
+          const remote = JSON.parse(fromBase64((await res.json()).content));
+          const local = getChangedAt();
+          if (remote && remote.updatedAt && Array.isArray(remote.goodHabits) && (!local || remote.updatedAt > local)) {
+            if (!local) {
+              // First time this browser joins: keep its old list in case it is needed.
+              try { localStorage.setItem('atomic_habits_before_sync', JSON.stringify({ goodHabits: habits, badHabits })); } catch (e) {}
+            }
+            quietSave = true;
+            habits = remote.goodHabits.map(normalizeHabit);
+            badHabits = (Array.isArray(remote.badHabits) ? remote.badHabits : []).map(normalizeBad);
+            saveHabits();
+            saveBadHabits();
+            try {
+              localStorage.setItem(LASTDAY_KEY, remote.day || todayKey());
+              localStorage.setItem(CHANGED_KEY, remote.updatedAt);
+            } catch (e) {}
+            rolloverDays();
+            quietSave = false;
+            editingId = null;
+            render();
+            if (token) setSyncStatus('Loaded your latest ticks from ' + new Date(remote.updatedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + '.', 'ok');
+          } else if (token && local && (!remote.updatedAt || local > remote.updatedAt)) {
+            pulled = true;
+            return pushSync();
+          }
+          pulled = true;
+        } else if (res.status === 404) {
+          pulled = true;
+          if (token) return pushSync();
+        }
+      } catch (e) {
+        // Offline or GitHub busy: keep your ticks here and try again next time the page opens.
+        quietSave = false;
+      }
+    }
 
     function getSyncToken() {
       try { return localStorage.getItem(SYNC_TOKEN_KEY) || ''; } catch (e) { return ''; }
@@ -619,7 +682,7 @@
     }
 
     function scheduleSync() {
-      if (!getSyncToken()) return;
+      if (!getSyncToken() || !pulled) return;
       clearTimeout(syncTimer);
       syncTimer = setTimeout(pushSync, 3000);
     }
@@ -635,12 +698,12 @@
       const token = getSyncToken();
       if (!token) return;
       const headers = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' };
-      // Only what the widget shows: names, goals, 7-day ticks and clean days.
+      // The whole habit list, so another browser can load it; updatedAt is the time of your last change.
       const payload = {
         day: todayKey(),
-        updatedAt: new Date().toISOString(),
-        goodHabits: habits.map(h => ({ id: h.id, name: h.name, identity: h.identity, goal: h.goal, week: h.week })),
-        badHabits: badHabits.map(b => ({ id: b.id, name: b.name, avoidedToday: b.avoidedToday, cleanDays: b.cleanDays }))
+        updatedAt: getChangedAt() || new Date().toISOString(),
+        goodHabits: habits,
+        badHabits: badHabits
       };
       try {
         setSyncStatus('Syncing…');
@@ -671,7 +734,7 @@
       if (!btn || !input) return;
       btn.textContent = on ? 'Turn off sync' : 'Turn on sync';
       input.classList.toggle('hidden', on);
-      if (!on) setSyncStatus("Saves your ticks to this site's GitHub repo so the Claude widget can show them.");
+      if (!on) setSyncStatus("Shares your ticks between your devices and the Claude widget through this site's GitHub repo.");
     }
 
     const LASTDAY_KEY = 'atomic_habits_lastday';
@@ -717,8 +780,11 @@
         return { ...h, week };
       });
       badHabits = badHabits.map(b => ({ ...b, avoidedToday: false }));
+      const wasQuiet = quietSave;
+      quietSave = true;
       saveHabits();
       saveBadHabits();
+      quietSave = wasQuiet;
       try { localStorage.setItem(LASTDAY_KEY, today); } catch (e) {}
       return true;
     }
@@ -1352,10 +1418,12 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && rolloverDays()) {
+      if (document.visibilityState !== 'visible') return;
+      if (rolloverDays()) {
         editingId = null;
         render();
       }
+      pullSync();
     });
 
     document.getElementById('sync-btn').addEventListener('click', () => {
@@ -1373,12 +1441,13 @@
       try { localStorage.setItem(SYNC_TOKEN_KEY, token); } catch (e) {}
       input.value = '';
       refreshSyncUi();
-      pushSync();
+      pulled = false;
+      pullSync();
     });
 
     refreshSyncUi();
     render();
-    if (getSyncToken()) pushSync();
+    pullSync();
   </script>
 </body>
 </html>
